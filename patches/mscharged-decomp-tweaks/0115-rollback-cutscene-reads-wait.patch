@@ -1,0 +1,55 @@
+From: mscharged-port
+Subject: Rollback: a goal's cutscene waits for the steps still predicted
+Upstream-base: 8b9d92dd88b4c727cc6359ee4cd5ba128cced7b8
+
+A rollback cannot go back past a disc read into the match's memory (0043).
+After a goal, the step that scores queues the goal's cutscene, and at the
+start of the next frame, before the next step, NisPlayer::Update reads its
+files (HandleAsyncs: nlReadAsync of art/nis/..., 50 to 80 KB and 65,936
+bytes in an offline match logged read by read). Online, the scoring step
+and the ones before it can run on predicted inputs: once the read started,
+a wrong prediction could no longer be corrected, nor the goal undone, and
+each machine kept the match its own predictions made (matches 5394 and
+5396 of 1.2.0, "a disc read started in a step that ran on predicted
+inputs" in both dossiers). 0043 took the cutscenes to load when no step
+predicts, which holds offline only.
+
+HandleAsyncs now starts its reads only when the port lets it
+(mscharged_rollback_read_waits): not during a replay, nor while a step has
+inputs still predicted. While a read waits no step predicts, so the steps
+predicted get their inputs within a round trip, a wrong one is corrected
+(or the goal undone), and the cutscene's files follow a few frames later,
+in the goal's pause. A network match already waits for every machine to
+have loaded the cutscene before it plays it (Presentation's
+mNisLoadedBits), as for a slower disc. Without RECHARGED_ROLLBACK or
+RECHARGED_ROLLBACK_TEST nothing changes.
+
+diff --git a/src/Game/NisPlayer.cpp b/src/Game/NisPlayer.cpp
+index 942f08a..9395ed0 100644
+--- a/src/Game/NisPlayer.cpp
++++ b/src/Game/NisPlayer.cpp
+@@ -33,6 +33,9 @@
+ #include "Game/Goalie.h"
+ #include "Game/Team.h"
+ #include "Game/TweakQuery.h"
++#if defined(MSCHARGED_TWEAKS)
++#include "mscharged_rollback.h"
++#endif
+ 
+ #include "Game/Effects/EmissionManager.h"
+ #include "Game/Render/NisPlayerOverlay.h"
+@@ -391,6 +394,14 @@ bool NisPlayer::WorldIsFrozen() const
+ 
+ void NisPlayer::HandleAsyncs()
+ {
++#if defined(MSCHARGED_TWEAKS)
++    // A rollback cannot go back past a disc read into the match's memory: the
++    // cutscene's files wait while a replay runs or steps are still predicted.
++    if (mscharged_rollback_read_waits())
++    {
++        return;
++    }
++#endif
+     for (int i = 0; i < 8; i++)
+     {
+         if (mLoadQueue[i] != 0)

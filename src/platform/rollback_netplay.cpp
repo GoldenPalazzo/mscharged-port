@@ -784,8 +784,9 @@ extern "C" int mscharged_rollback_unconfirmed_steps(void)
     return sUnconfirmedSteps.load(std::memory_order_relaxed);
 }
 
-// Before the front end reads an image into the match's memory (a captain's
-// super ability picture): no rollback could go back past the read, so a
+// Before the game reads a file into the match's memory outside the steps (a
+// captain's super ability picture, 0043; a goal's cutscene, 0115): no
+// rollback could go back past the read, so a
 // replay starts none (it runs under the hooks' lock already), nor does a
 // frame while steps have inputs still predicted. The read waits, and with it
 // the prediction (CanPredict), until those steps have their inputs.
